@@ -56,10 +56,20 @@ RATE = "+0%"
 
 
 async def generate_narration(key, text, output_file):
-    print(f"🎙️  Generating: {output_file}...")
-    communicate = edge_tts.Communicate(text=text, voice=VOICE, rate=RATE)
-    await communicate.save(output_file)
-    print(f"✓ {output_file} created ({len(text)} chars)")
+    for attempt in range(1, 4):
+        print(f"🎙️  Generating: {output_file}... attempt {attempt}/3")
+        try:
+            communicate = edge_tts.Communicate(text=text, voice=VOICE, rate=RATE)
+            await communicate.save(output_file)
+            if Path(output_file).stat().st_size == 0:
+                raise RuntimeError("TTS returned an empty file")
+            print(f"✓ {output_file} created ({len(text)} chars)")
+            return
+        except Exception as exc:
+            if attempt == 3:
+                raise
+            print(f"  retrying after TTS error: {exc}")
+            await asyncio.sleep(2)
 
 
 async def main():
@@ -73,12 +83,9 @@ async def main():
     print(f"\n📁 Output directory: {output_dir}")
     print(f"🎤 Voice: {VOICE}\n")
 
-    tasks = []
     for key, text in narrations.items():
         output_file = output_dir / f"{key}.mp3"
-        tasks.append(generate_narration(key, text, str(output_file)))
-
-    await asyncio.gather(*tasks)
+        await generate_narration(key, text, str(output_file))
 
     print("\n" + "=" * 60)
     print("✓ All narration files generated!")

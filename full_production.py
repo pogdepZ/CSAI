@@ -16,6 +16,8 @@ import sys
 import os
 from pathlib import Path
 
+os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
+
 class VideoProducer:
     def __init__(self):
         self.step = 0
@@ -33,7 +35,7 @@ class VideoProducer:
             print(f"▶ {description}...")
         
         try:
-            result = subprocess.run(cmd, shell=True, check=True)
+            subprocess.run(cmd, check=True)
             return True
         except subprocess.CalledProcessError as e:
             print(f"❌ Error: {e}")
@@ -44,7 +46,7 @@ class VideoProducer:
         self.print_header("Checking Dependencies")
         
         result = self.run_command(
-            "python check_dependencies.py",
+            [sys.executable, "check_dependencies.py"],
             "Checking dependencies"
         )
         
@@ -64,7 +66,7 @@ class VideoProducer:
         print("Quality: 1080p60 (high)\n")
         
         result = self.run_command(
-            "python render_all.py",
+            [sys.executable, "render_all.py"],
             "Rendering 6 scenes"
         )
         
@@ -82,7 +84,7 @@ class VideoProducer:
         print("Creating 6 MP3 files with Microsoft Edge TTS...\n")
         
         result = self.run_command(
-            "python generate_narration.py",
+            [sys.executable, "generate_narration.py"],
             "Generating narration"
         )
         
@@ -100,7 +102,7 @@ class VideoProducer:
         print("Merging 6 video scenes and 6 audio files...\n")
         
         result = self.run_command(
-            "python combine_video_audio.py",
+            [sys.executable, "combine_video_audio.py"],
             "Combining video and audio"
         )
         

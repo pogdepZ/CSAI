@@ -6,6 +6,7 @@ Run: python check_dependencies.py
 
 import sys
 import subprocess
+from pathlib import Path
 
 dependencies = {
     "manim": "Manim (animation library)",
@@ -25,7 +26,9 @@ for package, name in dependencies.items():
     if package == "ffmpeg":
         # Special check for FFmpeg
         try:
-            subprocess.run(["ffmpeg", "-version"], capture_output=True, check=True)
+            local_ffmpeg = Path(__file__).parent / ".venv" / "bin" / "ffmpeg"
+            ffmpeg_cmd = str(local_ffmpeg) if local_ffmpeg.exists() else "ffmpeg"
+            subprocess.run([ffmpeg_cmd, "-version"], capture_output=True, check=True)
             print(f"✅ {name}")
         except Exception as e:
             print(f"❌ {name}")

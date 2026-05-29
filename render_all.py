@@ -5,11 +5,16 @@ Run: python render_all.py
 """
 
 import subprocess
+import sys
 import os
+from pathlib import Path
+
+os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
 
 # Configuration
 RESOLUTION = "1080p60"  # Can change to 720p30, 480p15, etc
 QUALITY = "h"  # h=high, m=medium, l=low
+PREVIEW = False  # Keep disabled in headless/Linux shell; preview needs xdg-open.
 OUTPUT_DIR = "media/videos"
 
 scenes = [
@@ -29,10 +34,11 @@ for i, scene in enumerate(scenes, 1):
     print(f"\n[{i}/{len(scenes)}] Rendering: {scene}")
     print("-" * 60)
     
-    cmd = f"manim -p{QUALITY} scene.py {scene}"
+    flags = f"-{'p' if PREVIEW else ''}q{QUALITY}"
+    cmd = [sys.executable, "-m", "manim", flags, "scene.py", scene]
     
     try:
-        result = subprocess.run(cmd, shell=True, check=True)
+        subprocess.run(cmd, check=True)
         print(f"✓ {scene} rendered successfully")
     except subprocess.CalledProcessError as e:
         print(f"✗ Error rendering {scene}: {e}")

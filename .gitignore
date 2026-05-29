@@ -7,3 +7,5 @@ final_video_with_music.mp4
 combined_video.mp4
 combined_audio.mp3
 concat.txt
+.venv/
+.sysroot

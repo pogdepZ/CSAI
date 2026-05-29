@@ -8,11 +8,17 @@ Requires: ffmpeg installed (download from ffmpeg.org or: choco install ffmpeg)
 
 import subprocess
 import os
+import shutil
 from pathlib import Path
+
+import av
 
 # Configuration
 RESOLUTION = "1080p60"
 OUTPUT_DIR = f"media/videos/scene/{RESOLUTION}"
+SEGMENT_DIR = Path("temp_segments")
+LOCAL_FFMPEG = Path(__file__).parent / ".venv" / "bin" / "ffmpeg"
+FFMPEG = str(LOCAL_FFMPEG) if LOCAL_FFMPEG.exists() else "ffmpeg"
 
 scenes = [
     ("SlotAttentionIntro", "narration/scene1.mp3"),
@@ -25,22 +31,29 @@ scenes = [
 
 def run_command(cmd):
     """Run shell command and return success status"""
-    print(f"▶ {cmd}")
+    printable_cmd = " ".join(str(part) for part in cmd)
+    print(f"▶ {printable_cmd}")
     try:
-        subprocess.run(cmd, shell=True, check=True)
+        subprocess.run(cmd, check=True)
         return True
     except subprocess.CalledProcessError as e:
         print(f"❌ Error: {e}")
         return False
 
-def create_concat_file():
+def get_duration(path):
+    """Return media duration in seconds using PyAV."""
+    with av.open(str(path)) as container:
+        if container.duration is None:
+            return 0.0
+        return float(container.duration / av.time_base)
+
+def create_concat_file(segment_files):
     """Create FFmpeg concat demuxer file"""
     print("\n📝 Creating concat file...")
     
     concat_content = ""
-    for scene_name, _ in scenes:
-        video_path = (Path(OUTPUT_DIR) / f"{scene_name}.mp4").as_posix()
-        concat_content += f"file '{video_path}'\n"
+    for segment_file in segment_files:
+        concat_content += f"file '{segment_file.as_posix()}'\n"
     
     with open("concat.txt", "w") as f:
         f.write(concat_content)
@@ -48,74 +61,108 @@ def create_concat_file():
     print("✓ concat.txt created")
     return concat_content
 
-def create_audio_list():
-    """Create audio file for combining"""
-    print("\n🎵 Preparing audio files...")
-    
-    # Check if all audio files exist
+def validate_inputs():
+    """Check if all required video and audio files exist."""
+    print("\n🔎 Checking video and audio files...")
+
     for scene_name, audio_file in scenes:
+        video_file = Path(OUTPUT_DIR) / f"{scene_name}.mp4"
+        if not video_file.exists():
+            print(f"❌ Missing: {video_file}")
+            return False
         if not os.path.exists(audio_file):
             print(f"❌ Missing: {audio_file}")
             return False
-    
-    # Create filter complex for audio timing
-    print("✓ All audio files found")
+
+    print("✓ All input files found")
     return True
 
-def combine_videos():
-    """Combine video files using FFmpeg concat"""
-    print("\n▶️  Step 1: Combining video files...")
-    
-    cmd = 'ffmpeg -f concat -safe 0 -i concat.txt -c copy combined_video.mp4'
-    if not run_command(cmd):
-        return False
-    
-    print("✓ combined_video.mp4 created")
-    return True
+def create_scene_segments():
+    """Create one synced video+audio segment per scene."""
+    print("\n🎬 Step 1: Creating synced scene segments...")
 
-def create_audio_with_silence():
-    """Create audio track with proper timing and silence"""
-    print("\n🎵 Step 2: Creating audio track...")
-    
-    # Get video duration
-    print("⏱ Getting video duration...")
-    cmd = 'ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1:novalue=1 combined_video.mp4'
-    
-    try:
-        result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
-        duration = float(result.stdout.strip())
-        print(f"✓ Video duration: {duration:.2f} seconds")
-    except Exception as e:
-        print(f"⚠ Could not get exact duration, assuming 3 minutes")
-        duration = 300
+    SEGMENT_DIR.mkdir(exist_ok=True)
+    segment_files = []
 
-    # Create filter complex to concatenate audio with proper timing
-    audio_files = [audio for _, audio in scenes]
-    
-    if all(os.path.exists(f) for f in audio_files):
-        # Simple concat filter
-        audio_input = " ".join([f"-i {audio}" for audio in audio_files])
-        num_inputs = len(audio_files)
-        filter_str = "".join([f"[{i}:0]" for i in range(num_inputs)]) + f"concat=n={num_inputs}:v=0:a=1[out]"
-        
-        cmd = f'ffmpeg {audio_input} -filter_complex "{filter_str}" -map "[out]" -acodec libmp3lame -q:a 4 combined_audio.mp3'
+    for index, (scene_name, audio_file) in enumerate(scenes, 1):
+        video_file = Path(OUTPUT_DIR) / f"{scene_name}.mp4"
+        segment_file = SEGMENT_DIR / f"{index:02d}_{scene_name}.mp4"
+        video_duration = get_duration(video_file)
+        audio_duration = get_duration(audio_file)
+        target_duration = max(video_duration, audio_duration)
+        pad_duration = abs(video_duration - audio_duration)
+
+        print(
+            f"  {index}. {scene_name}: video={video_duration:.2f}s, "
+            f"audio={audio_duration:.2f}s"
+        )
+
+        if audio_duration > video_duration + 0.05:
+            cmd = [
+                FFMPEG, "-y",
+                "-i", str(video_file),
+                "-i", audio_file,
+                "-filter_complex",
+                f"[0:v]tpad=stop_mode=clone:stop_duration={pad_duration:.3f}[v]",
+                "-map", "[v]",
+                "-map", "1:a",
+                "-c:v", "libx264",
+                "-pix_fmt", "yuv420p",
+                "-c:a", "aac",
+                "-t", f"{target_duration:.3f}",
+                str(segment_file),
+            ]
+        elif video_duration > audio_duration + 0.05:
+            cmd = [
+                FFMPEG, "-y",
+                "-i", str(video_file),
+                "-i", audio_file,
+                "-filter_complex",
+                f"[1:a]apad=pad_dur={pad_duration:.3f}[a]",
+                "-map", "0:v",
+                "-map", "[a]",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-t", f"{target_duration:.3f}",
+                str(segment_file),
+            ]
+        else:
+            cmd = [
+                FFMPEG, "-y",
+                "-i", str(video_file),
+                "-i", audio_file,
+                "-map", "0:v",
+                "-map", "1:a",
+                "-c:v", "copy",
+                "-c:a", "aac",
+                "-shortest",
+                str(segment_file),
+            ]
+
         if not run_command(cmd):
-            return False
-        
-        print("✓ combined_audio.mp3 created")
-        return True
-    else:
-        print("❌ Audio files not found")
-        return False
+            return None
 
-def merge_video_audio():
-    """Merge video and audio into final file"""
-    print("\n🎬 Step 3: Merging video + audio...")
-    
-    cmd = 'ffmpeg -i combined_video.mp4 -i combined_audio.mp3 -c:v copy -c:a aac -shortest final_video_with_narration.mp4'
+        segment_files.append(segment_file)
+
+    print("✓ Synced scene segments created")
+    return segment_files
+
+def combine_segments(segment_files):
+    """Combine synced scene segments using FFmpeg concat."""
+    print("\n▶️  Step 2: Combining synced segments...")
+
+    create_concat_file(segment_files)
+    cmd = [
+        FFMPEG, "-y",
+        "-f", "concat",
+        "-safe", "0",
+        "-i", "concat.txt",
+        "-c", "copy",
+        "final_video_with_narration.mp4",
+    ]
     if not run_command(cmd):
         return False
-    
+
     print("✓ final_video_with_narration.mp4 created")
     return True
 
@@ -127,7 +174,18 @@ def add_background_music():
         print("⏭️  Skipping (background_music.mp3 not found)")
         return True
     
-    cmd = 'ffmpeg -i final_video_with_narration.mp4 -i background_music.mp3 -filter_complex "[1:a]volume=0.1[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2[a]" -map 0:v -map "[a]" -c:v copy -c:a aac -shortest final_video_with_music.mp4'
+    cmd = [
+        FFMPEG,
+        "-i", "final_video_with_narration.mp4",
+        "-i", "background_music.mp3",
+        "-filter_complex", "[1:a]volume=0.1[bg];[0:a][bg]amix=inputs=2:duration=first:dropout_transition=2[a]",
+        "-map", "0:v",
+        "-map", "[a]",
+        "-c:v", "copy",
+        "-c:a", "aac",
+        "-shortest",
+        "final_video_with_music.mp4",
+    ]
     if not run_command(cmd):
         return False
     
@@ -142,9 +200,10 @@ def validate_output():
         print("❌ Output file not found!")
         return False
     
-    # Check file info
-    cmd = 'ffprobe -v error -show_format -show_streams final_video_with_narration.mp4'
-    subprocess.run(cmd, shell=True)
+    with av.open("final_video_with_narration.mp4") as container:
+        duration = 0.0 if container.duration is None else container.duration / av.time_base
+        print(f"✓ Duration: {duration:.2f} seconds")
+        print(f"✓ Streams: {len(container.streams)}")
     
     file_size = os.path.getsize("final_video_with_narration.mp4") / (1024 * 1024)
     print(f"\n✓ Output file size: {file_size:.2f} MB")
@@ -154,11 +213,15 @@ def cleanup():
     """Optional: Clean up temporary files"""
     print("\n🧹 Cleaning up temporary files...")
     
-    temp_files = ["concat.txt", "combined_video.mp4", "combined_audio.mp3"]
+    temp_files = ["concat.txt"]
     for f in temp_files:
         if os.path.exists(f):
             os.remove(f)
             print(f"✓ Removed {f}")
+
+    if SEGMENT_DIR.exists():
+        shutil.rmtree(SEGMENT_DIR)
+        print(f"✓ Removed {SEGMENT_DIR}")
 
 def main():
     print("=" * 70)
@@ -169,24 +232,18 @@ def main():
     for i, (scene, audio) in enumerate(scenes, 1):
         print(f"  {i}. {scene} + {audio}")
     
-    # Step 1: Create concat file
-    create_concat_file()
-    
-    # Step 2: Validate audio files
-    if not create_audio_list():
-        print("\n❌ Audio files missing. Run: python generate_narration.py")
+    # Step 1: Validate video and audio files
+    if not validate_inputs():
+        print("\n❌ Missing inputs. Run render_all.py and generate_narration.py first.")
         return False
-    
-    # Step 3: Combine videos
-    if not combine_videos():
+
+    # Step 2: Create synced scene segments
+    segment_files = create_scene_segments()
+    if not segment_files:
         return False
-    
-    # Step 4: Combine audio
-    if not create_audio_with_silence():
-        return False
-    
-    # Step 5: Merge video + audio
-    if not merge_video_audio():
+
+    # Step 3: Combine synced segments
+    if not combine_segments(segment_files):
         return False
     
     # Step 6: Optionally add music

@@ -16,6 +16,9 @@ import sys
 import os
 from pathlib import Path
 
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
 os.environ["PATH"] = f"{Path(sys.executable).parent}{os.pathsep}{os.environ['PATH']}"
 
 class VideoProducer:
@@ -67,7 +70,7 @@ class VideoProducer:
         
         result = self.run_command(
             [sys.executable, "render_all.py"],
-            "Rendering 6 scenes"
+            "Rendering 13 scenes"
         )
         
         if not result:
@@ -81,7 +84,7 @@ class VideoProducer:
         """Generate Vietnamese narration"""
         self.print_header("Generating Vietnamese Narration (TTS)")
         
-        print("Creating 6 MP3 files with Microsoft Edge TTS...\n")
+        print("Creating 13 MP3 files with Microsoft Edge TTS...\n")
         
         result = self.run_command(
             [sys.executable, "generate_narration.py"],
@@ -99,7 +102,7 @@ class VideoProducer:
         """Combine video and audio"""
         self.print_header("Combining Video + Audio")
         
-        print("Merging 6 video scenes and 6 audio files...\n")
+        print("Merging 13 video scenes and 13 audio files...\n")
         
         result = self.run_command(
             [sys.executable, "combine_video_audio.py"],
@@ -170,7 +173,7 @@ class VideoProducer:
         print("   • Duration: ~2-3 minutes")
         print("   • Resolution: 1080p @ 60 fps")
         print("   • Audio: Vietnamese (TTS)")
-        print("   • Contains: 6 animated scenes + 5 formulas")
+        print("   • Contains: 13 animated scenes")
         
         print("\n🚀 Next Steps:")
         print("   1. Watch: Open final_video_with_narration.mp4")
@@ -193,6 +196,15 @@ def main():
         if success:
             producer.print_final_summary()
             print("\n🎉 Ready to share your video!")
+            try:
+                if os.name == 'nt':
+                    os.startfile('final_video_with_narration.mp4')
+                elif sys.platform == 'darwin':
+                    subprocess.Popen(['open', 'final_video_with_narration.mp4'])
+                else:
+                    subprocess.Popen(['xdg-open', 'final_video_with_narration.mp4'])
+            except Exception as e:
+                print(f"Could not open video automatically: {e}")
             return 0
         else:
             print("\n❌ Production pipeline failed")

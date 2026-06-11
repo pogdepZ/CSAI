@@ -9,9 +9,13 @@ Requires: ffmpeg installed (download from ffmpeg.org or: choco install ffmpeg)
 import subprocess
 import os
 import shutil
+import sys
 from pathlib import Path
 
 import av
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
 
 # Configuration
 RESOLUTION = "1080p60"
@@ -20,14 +24,7 @@ SEGMENT_DIR = Path("temp_segments")
 LOCAL_FFMPEG = Path(__file__).parent / ".venv" / "bin" / "ffmpeg"
 FFMPEG = str(LOCAL_FFMPEG) if LOCAL_FFMPEG.exists() else "ffmpeg"
 
-scenes = [
-    ("SlotAttentionIntro", "narration/scene1.mp3"),
-    ("PixelsToObjects", "narration/scene2.mp3"),
-    ("SlotAttentionMechanism", "narration/scene3.mp3"),
-    ("AlphaChannelBlending", "narration/scene4.mp3"),
-    ("CausalIntervention", "narration/scene5.mp3"),
-    ("EndingScene", "narration/scene6.mp3")
-]
+scenes = [(f"Scene{i}", f"narration/scene{i}.mp3") for i in range(1, 14)]
 
 def run_command(cmd):
     """Run shell command and return success status"""
@@ -147,19 +144,39 @@ def create_scene_segments():
     print("✓ Synced scene segments created")
     return segment_files
 
-def combine_segments(segment_files):
-    """Combine synced scene segments using FFmpeg concat."""
-    print("\n▶️  Step 2: Combining synced segments...")
+def combine_segments(segment_files, speed=1.25):
+    """Combine synced scene segments using FFmpeg concat and adjust speed."""
+    print(f"\n▶️  Step 2: Combining synced segments (Speed: {speed}x)...")
 
     create_concat_file(segment_files)
-    cmd = [
-        FFMPEG, "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", "concat.txt",
-        "-c", "copy",
-        "final_video_with_narration.mp4",
-    ]
+    
+    if speed == 1.0:
+        cmd = [
+            FFMPEG, "-y",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", "concat.txt",
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "copy",
+            "final_video_with_narration.mp4",
+        ]
+    else:
+        pts_factor = 1.0 / speed
+        cmd = [
+            FFMPEG, "-y",
+            "-f", "concat",
+            "-safe", "0",
+            "-i", "concat.txt",
+            "-filter_complex", f"[0:v]setpts={pts_factor:.4f}*PTS[v];[0:a]atempo={speed}[a]",
+            "-map", "[v]",
+            "-map", "[a]",
+            "-c:v", "libx264",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac",
+            "final_video_with_narration.mp4",
+        ]
+
     if not run_command(cmd):
         return False
 
@@ -242,8 +259,8 @@ def main():
     if not segment_files:
         return False
 
-    # Step 3: Combine synced segments
-    if not combine_segments(segment_files):
+    # Step 3: Combine synced segments with 1.0x speed
+    if not combine_segments(segment_files, speed=1.0):
         return False
     
     # Step 6: Optionally add music

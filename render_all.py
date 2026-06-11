@@ -17,14 +17,7 @@ QUALITY = "h"  # h=high, m=medium, l=low
 PREVIEW = False  # Keep disabled in headless/Linux shell; preview needs xdg-open.
 OUTPUT_DIR = "media/videos"
 
-scenes = [
-    "SlotAttentionIntro",
-    "PixelsToObjects", 
-    "SlotAttentionMechanism",
-    "AlphaChannelBlending",
-    "CausalIntervention",
-    "EndingScene"
-]
+scenes = [f"Scene{i}" for i in range(1, 14)]
 
 print("=" * 60)
 print("Object-Centric Learning - Manim Render Script")
@@ -39,9 +32,9 @@ for i, scene in enumerate(scenes, 1):
     
     try:
         subprocess.run(cmd, check=True)
-        print(f"✓ {scene} rendered successfully")
+        print(f"[OK] {scene} rendered successfully")
     except subprocess.CalledProcessError as e:
-        print(f"✗ Error rendering {scene}: {e}")
+        print(f"[ERROR] Error rendering {scene}: {e}")
         exit(1)
 
 print("\n" + "=" * 60)

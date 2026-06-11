@@ -11,12 +11,9 @@ $ErrorActionPreference = 'Stop'
 
 # Scenes to render
 $scenes = @(
-    'SlotAttentionIntro',
-    'PixelsToObjects',
-    'SlotAttentionMechanism',
-    'AlphaChannelBlending',
-    'CausalIntervention',
-    'EndingScene'
+    'Scene1', 'Scene2', 'Scene3', 'Scene4', 'Scene5', 
+    'Scene6', 'Scene7', 'Scene8', 'Scene9', 'Scene10', 
+    'Scene11', 'Scene12', 'Scene13'
 )
 
 # ====== STEP 1: RENDER ALL SCENES WITH DOCKER ======
@@ -108,3 +105,4 @@ Write-Host "  1. Watch the video" -ForegroundColor White
 Write-Host "  2. Share on social media" -ForegroundColor White
 
 Write-Host "`n" -ForegroundColor White
+Invoke-Item "final_video_with_narration.mp4"

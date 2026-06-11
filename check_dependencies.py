@@ -8,6 +8,9 @@ import sys
 import subprocess
 from pathlib import Path
 
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+
 dependencies = {
     "manim": "Manim (animation library)",
     "edge_tts": "Microsoft Edge TTS",
